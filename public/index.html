@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AI 摘要助手</title>
+<style>
+  body { font-family: system-ui, sans-serif; max-width: 900px; margin: 40px auto; padding: 0 16px; }
+  h1 { font-size: 20px; }
+  .box { display: flex; gap: 16px; }
+  .col { flex: 1; }
+  textarea { width: 100%; height: 320px; box-sizing: border-box; padding: 12px; font-size: 14px; border: 1px solid #ccc; border-radius: 8px; }
+  #out { width: 100%; height: 320px; box-sizing: border-box; padding: 12px; font-size: 14px; border: 1px solid #ccc; border-radius: 8px; overflow-y: auto; background: #fafafa; }
+  #out p { margin: 6px 0; }
+  #out li { margin: 2px 0 2px 18px; }
+  button { margin-top: 12px; padding: 10px 20px; font-size: 15px; border: none; border-radius: 8px; background: #2563eb; color: #fff; cursor: pointer; }
+  button:disabled { background: #9ca3af; cursor: not-allowed; }
+</style>
+</head>
+<body>
+  <h1>AI 摘要助手</h1>
+  <div class="box">
+    <div class="col">
+      <textarea id="input" placeholder="把病历或报告粘贴到这里…"></textarea>
+      <button id="btn">生成摘要</button>
+    </div>
+    <div class="col">
+      <div id="out"></div>
+    </div>
+  </div>
+<script>
+const btn = document.getElementById("btn");
+const input = document.getElementById("input");
+const out = document.getElementById("out");
+
+// 极简 Markdown 渲染：把 **加粗**、- 列表、换行 变成真正的 HTML
+function renderMarkdown(text) {
+  let html = text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  html = html.replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>");
+  html = html.split("\n").map(function (line) {
+    const t = line.trim();
+    if (t.startsWith("- ")) return "<li>" + t.slice(2) + "</li>";
+    if (t === "") return "";
+    return "<p>" + line + "</p>";
+  }).join("");
+  return html;
+}
+
+btn.onclick = async () => {
+  const text = input.value.trim();
+  if (!text) { out.textContent = "请先粘贴内容"; return; }
+  btn.disabled = true;
+  out.innerHTML = "";
+  let raw = "";
+  try {
+    const res = await fetch("/api/chat", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ text }),
+    });
+    const reader = res.body.getReader();
+    const decoder = new TextDecoder("utf-8");
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      raw += decoder.decode(value, { stream: true });
+      out.innerHTML = renderMarkdown(raw);   // 每收一块就重新渲染一次
+    }
+  } catch (e) {
+    out.textContent = "出错：" + e.message;
+  } finally {
+    btn.disabled = false;
+  }
+};
+</script>
+</body>
+</html>
